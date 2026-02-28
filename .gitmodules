@@ -1,0 +1,3 @@
+[submodule "prystalline"]
+	path = prystalline
+	url = https://github.com/phil294/prystalline
