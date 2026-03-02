@@ -2,7 +2,7 @@
 
 **P**retty Crystal / Python-like Crystal
 
-This is a small dumb AI-generated fork of both the programming language [Crystal](https://crystal-lang.org/) and the independent LSP Crystal server [Crystalline](https://github.com/elbywan/crystalline/) with just one single change:
+This is a small dumb AI-generated wrapper around the programming language [Crystal](https://crystal-lang.org/) and the independent LSP Crystal server [Crystalline](https://github.com/elbywan/crystalline/) with just one single change:
 
 Indentation-based syntax, aka the `end` keyword becomes optional.
 
