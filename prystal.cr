@@ -123,9 +123,13 @@ module Prystal
 			return unless Dir.exists?(source_dir)
 			Dir.mkdir_p(target_dir)
 
-			Dir.glob(File.join(source_dir, "**/*.cr")).each do |file_path|
-				next unless File.file?(file_path)
+			all_files = Dir.glob(File.join(source_dir, "**/*")).select { |f| File.file?(f) }
+			ignored = git_ignored_files(all_files, base_dir)
 
+			cr_files = all_files.select(&.ends_with?(".cr")).reject { |f| ignored.includes?(f) }
+			other_files = all_files.reject(&.ends_with?(".cr")).reject { |f| ignored.includes?(f) }
+
+			cr_files.each do |file_path|
 				relative_from_base = Path.new(file_path).relative_to(base_dir).to_s
 				relative_path = Path.new(file_path).relative_to(source_dir).to_s
 				target_file = File.join(target_dir, relative_path)
@@ -142,13 +146,12 @@ module Prystal
 				end
 			end
 
-			# Copy non-.cr files as-is (shard.yml, etc)
-			Dir.glob(File.join(source_dir, "**/*")).each do |file_path|
-				next unless File.file?(file_path)
-				next if file_path.ends_with?(".cr")
-
+			# Copy non-.cr files as-is (shard.yml, etc — macros may need them)
+			other_files.each do |file_path|
 				relative_path = Path.new(file_path).relative_to(source_dir).to_s
 				target_file = File.join(target_dir, relative_path)
+
+				next if Dir.exists?(target_file)
 
 				needs_copy = !File.exists?(target_file) ||
 					File.info(file_path).modification_time > File.info(target_file).modification_time
@@ -157,6 +160,24 @@ module Prystal
 					Dir.mkdir_p(File.dirname(target_file))
 					File.copy(file_path, target_file)
 				end
+			end
+		end
+
+		# Ask git which files are ignored, in one batch call.
+		# Returns a Set of absolute paths that are gitignored.
+		private def self.git_ignored_files(paths : Array(String), repo_dir : String) : Set(String)
+			return Set(String).new if paths.empty?
+
+			input = paths.join('\n')
+			output = IO::Memory.new
+			status = Process.run("git", ["check-ignore", "--stdin"],
+				input: IO::Memory.new(input), output: output, error: Process::Redirect::Close,
+				chdir: repo_dir)
+
+			if status.success?
+				output.to_s.lines.map(&.strip).reject(&.empty?).to_set
+			else
+				Set(String).new
 			end
 		end
 
