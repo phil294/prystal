@@ -119,15 +119,26 @@ module Prystal
 			exec_crystal_with_path_translation(new_args)
 		end
 
+		SKIP_DIRECTORIES = {".git", "node_modules", ".shards"}
+		SKIP_EXTENSIONS  = {".dwarf"}
+		MAX_FILE_SIZE    = 50_i64 * 1024 * 1024 # 50 MB
+
 		private def self.preprocess_directory(source_dir : String, target_dir : String, base_dir : String, prystalc_mtime : Time)
 			return unless Dir.exists?(source_dir)
 			Dir.mkdir_p(target_dir)
 
-			all_files = Dir.glob(File.join(source_dir, "**/*")).select { |f| File.file?(f) }
-			ignored = git_ignored_files(all_files, base_dir)
+			executable = Process.executable_path
+			all_files = Dir.glob(File.join(source_dir, "**/*")).select do |f|
+				next false unless File.file?(f)
+				next false if SKIP_DIRECTORIES.any? { |d| f.includes?("/#{d}/") }
+				next false if SKIP_EXTENSIONS.any? { |ext| f.ends_with?(ext) }
+				next false if f == executable
+				next false if File.size(f) > MAX_FILE_SIZE
+				true
+			end
 
-			cr_files = all_files.select(&.ends_with?(".cr")).reject { |f| ignored.includes?(f) }
-			other_files = all_files.reject(&.ends_with?(".cr")).reject { |f| ignored.includes?(f) }
+			cr_files = all_files.select(&.ends_with?(".cr"))
+			other_files = all_files.reject(&.ends_with?(".cr"))
 
 			# Remove stale cached files whose source no longer exists
 			source_relative_paths = all_files.map { |f| Path.new(f).relative_to(source_dir).to_s }.to_set
@@ -156,7 +167,7 @@ module Prystal
 				end
 			end
 
-			# Copy non-.cr files as-is (shard.yml, etc — macros may need them)
+			# Copy non-.cr files as-is (shard.yml, .o, etc — macros may need them)
 			other_files.each do |file_path|
 				relative_path = Path.new(file_path).relative_to(source_dir).to_s
 				target_file = File.join(target_dir, relative_path)
@@ -170,24 +181,6 @@ module Prystal
 					Dir.mkdir_p(File.dirname(target_file))
 					File.copy(file_path, target_file)
 				end
-			end
-		end
-
-		# Ask git which files are ignored, in one batch call.
-		# Returns a Set of absolute paths that are gitignored.
-		private def self.git_ignored_files(paths : Array(String), repo_dir : String) : Set(String)
-			return Set(String).new if paths.empty?
-
-			input = paths.join('\n')
-			output = IO::Memory.new
-			status = Process.run("git", ["check-ignore", "--stdin"],
-				input: IO::Memory.new(input), output: output, error: Process::Redirect::Close,
-				chdir: repo_dir)
-
-			if status.success?
-				output.to_s.lines.map(&.strip).reject(&.empty?).to_set
-			else
-				Set(String).new
 			end
 		end
 
