@@ -129,6 +129,16 @@ module Prystal
 			cr_files = all_files.select(&.ends_with?(".cr")).reject { |f| ignored.includes?(f) }
 			other_files = all_files.reject(&.ends_with?(".cr")).reject { |f| ignored.includes?(f) }
 
+			# Remove stale cached files whose source no longer exists
+			source_relative_paths = all_files.map { |f| Path.new(f).relative_to(source_dir).to_s }.to_set
+			if Dir.exists?(target_dir)
+				Dir.glob(File.join(target_dir, "**/*")).each do |cached_file|
+					next unless File.file?(cached_file)
+					relative_path = Path.new(cached_file).relative_to(target_dir).to_s
+					File.delete(cached_file) unless source_relative_paths.includes?(relative_path)
+				end
+			end
+
 			cr_files.each do |file_path|
 				relative_from_base = Path.new(file_path).relative_to(base_dir).to_s
 				relative_path = Path.new(file_path).relative_to(source_dir).to_s
